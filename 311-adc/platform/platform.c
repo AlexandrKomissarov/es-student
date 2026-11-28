@@ -10,7 +10,8 @@
 // вход АЦП: вывод GP26, канал 0
 #define ADC_PIN 26
 #define ADC_CHANNEL 0
-
+// встроенный датчик температуры — канал 4
+#define ADC_TEMP_CHANNEL 4
 // опорное напряжение АЦП на плате Pico и число уровней 12-разрядного кода
 #define ADC_VREF_V 3.3f
 #define ADC_LEVELS 4096
@@ -32,6 +33,8 @@ void platform_init(void)
     // 3. Напоследок — АЦП: включить модуль и отдать вывод аналоговому входу
     adc_init();
     adc_gpio_init(ADC_PIN);
+    // 4. Включить питание встроенного датчика температуры
+    adc_set_temp_sensor_enabled(true);
 }
 
 void platform_led_set(bool on)
@@ -48,4 +51,18 @@ float platform_voltage_read(void)
 {
     adc_select_input(ADC_CHANNEL);
     return adc_read() * ADC_VREF_V / ADC_LEVELS;
+}
+
+// температура кристалла по встроенному датчику, градусы Цельсия
+float platform_temp_read(void)
+{
+    // выбрать канал датчика
+    adc_select_input(ADC_TEMP_CHANNEL);
+
+    // снять отсчёт и перевести код в вольты
+    float volts = adc_read() * ADC_VREF_V / ADC_LEVELS;
+
+    // перевести вольты в градусы: при 27 °C датчик даёт 0,706 В,
+    // и падает на 1,721 мВ на градус (RP2040 Datasheet, 4.9.5)
+    return 27.0f - (volts - 0.706f) / 0.001721f;
 }
