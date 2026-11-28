@@ -29,8 +29,8 @@ bool telemetry_task_start(uint32_t period_ms)
     }
 
     telemetry_period_ms = period_ms;
-    // первая запись — на ближайшей итерации: момент 0 уже в прошлом
-    telemetry_next_us = 0;
+    // первая запись — на ближайшей итерации: метка от текущего момента
+    telemetry_next_us = systime_us();
     telemetry_state = TELEMETRY_STATE_RUN;
     return true;
 }
