@@ -293,6 +293,16 @@ static void cmd_button(const command_t *command)
            (unsigned)button_task_get_press_count());
 }
 
+static void charge_on(const command_t *cmd) {
+    platform_charge_set(true);
+    printf("charge: on\r\n");
+}
+
+static void charge_off(const command_t *cmd) {
+    platform_charge_set(false);
+    printf("charge: off\r\n");
+}
+
 // таблица команд прибора; help в таблице нет —
 // api_handle() печатает справку прямо из этой таблицы
 const api_command_t api_commands[] = {
@@ -311,7 +321,8 @@ const api_command_t api_commands[] = {
     { "get_temp", "chip temperature, degrees Celsius", cmd_get_temp },
     { "tm_start", "start telemetry: tm_start [<period_ms>]", cmd_tm_start },
     { "tm_stop", "stop telemetry", cmd_tm_stop },
-
+    {"charge_on", "включить заряд RC-цепи", charge_on},
+    {"charge_off", "выключить заряд RC-цепи", charge_off},
 };
 
 // Счётчик команд

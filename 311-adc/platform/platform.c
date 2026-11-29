@@ -6,7 +6,8 @@
 
 #define LED_PIN 25          // встроенный светодиод
 #define BUTTON_PIN 15       // кнопка на GP15
-
+// вывод, через резистор заряжающий конденсатор RC-цепи
+#define CHARGE_PIN 22
 // вход АЦП: вывод GP26, канал 0
 #define ADC_PIN 26
 #define ADC_CHANNEL 0
@@ -35,6 +36,11 @@ void platform_init(void)
     adc_gpio_init(ADC_PIN);
     // 4. Включить питание встроенного датчика температуры
     adc_set_temp_sensor_enabled(true);
+
+    gpio_init(CHARGE_PIN);
+    gpio_set_dir(CHARGE_PIN, GPIO_OUT);
+    gpio_put(CHARGE_PIN, 0);  // конденсатор разряжен, пока заряд не включат
+
 }
 
 void platform_led_set(bool on)
@@ -45,6 +51,10 @@ void platform_led_set(bool on)
 bool platform_button_read(void)
 {
     return gpio_get(BUTTON_PIN) == 0; // true, если нажата
+}
+
+void platform_charge_set(bool on) {
+    gpio_put(CHARGE_PIN, on);
 }
 
 float platform_voltage_read(void)
