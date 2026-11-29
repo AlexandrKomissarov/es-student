@@ -20,11 +20,11 @@ void api_handle(const command_t *command)
     // Обработка команды help — это часть механизма, а не отдельная команда в таблице
     if (strcmp(command->name, "help") == 0)
     {
-        printf("%-17s%s\r\n", "help", "list of commands");
+        printf("%-17s %s\r\n", "help", "list of commands");
 
         for (uint32_t i = 0; i < api_command_count; i++)
         {
-            printf("%-17s%s\r\n", api_commands[i].name, api_commands[i].help);
+            printf("%-17s %s\r\n", api_commands[i].name, api_commands[i].help);
         }
         return;
     }
