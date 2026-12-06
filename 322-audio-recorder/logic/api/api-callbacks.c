@@ -1,152 +1,3 @@
-==> platform/platform.c <==
-// platform/platform.c
-#include "platform/platform.h"
-#include <pico/stdlib.h>
-#include <hardware/gpio.h>
-#include "hardware/adc.h"
-
-#define LED_PIN 25          // встроенный светодиод
-#define BUTTON_PIN 15       // кнопка на GP15
-// вывод, через резистор заряжающий конденсатор RC-цепи
-#define CHARGE_PIN 22
-// вход АЦП: вывод GP26, канал 0
-#define ADC_PIN 26
-#define ADC_CHANNEL 0
-// встроенный датчик температуры — канал 4
-#define ADC_TEMP_CHANNEL 4
-// опорное напряжение АЦП на плате Pico и число уровней 12-разрядного кода
-#define ADC_VREF_V 3.3f
-#define ADC_LEVELS 4096
-
-static repeating_timer_t blink_timer;
-static bool blink_running;
-static volatile bool blink_on;
-static volatile uint32_t blink_toggles;
-
-// обработчик будильника индикатора
-static bool on_blink(repeating_timer_t *timer)
-{
-    (void)timer;
-
-    blink_on = !blink_on;
-    gpio_put(LED_PIN, blink_on);
-    blink_toggles++;
-
-    // true — вызвать снова через тот же период
-    return true;
-}
-
-bool platform_blink_start(uint32_t period_ms)
-{
-    if (period_ms < 10 || period_ms > 60000)
-    {
-        return false;
-    }
-
-    platform_blink_stop();
-    blink_toggles = 0;
-
-    // минус перед периодом — отсчитывать от начала прошлого вызова
-    blink_running = add_repeating_timer_ms(-(int32_t)period_ms, on_blink, NULL, &blink_timer);
-    return blink_running;
-}
-
-uint32_t platform_blink_stop(void)
-{
-    if (blink_running)
-    {
-        cancel_repeating_timer(&blink_timer);
-        blink_running = false;
-    }
-
-    blink_on = false;
-    gpio_put(LED_PIN, 0);
-    return blink_toggles;
-}
-void platform_init(void)
-{
-    // 1. Сначала — инициализация стандартного ввода/вывода (USB/UART)
-    stdio_init_all();
-
-    // 2. Потом — настройка GPIO
-    gpio_init(LED_PIN);
-    gpio_set_dir(LED_PIN, GPIO_OUT);
-    gpio_put(LED_PIN, 0);   // выключить светодиод
-
-    gpio_init(BUTTON_PIN);
-    // Кнопка подтянута к питанию, нажатие = 0
-    gpio_pull_up(BUTTON_PIN);
-
-    // 3. Напоследок — АЦП: включить модуль и отдать вывод аналоговому входу
-    adc_init();
-    adc_gpio_init(ADC_PIN);
-    // 4. Включить питание встроенного датчика температуры
-    adc_set_temp_sensor_enabled(true);
-
-    gpio_init(CHARGE_PIN);
-    gpio_set_dir(CHARGE_PIN, GPIO_OUT);
-    gpio_put(CHARGE_PIN, 0);  // конденсатор разряжен, пока заряд не включат
-
-}
-
-void platform_led_set(bool on)
-{
-    gpio_put(LED_PIN, on ? 1 : 0);
-}
-
-bool platform_button_read(void)
-{
-    return gpio_get(BUTTON_PIN) == 0; // true, если нажата
-}
-
-void platform_charge_set(bool on) {
-    gpio_put(CHARGE_PIN, on);
-}
-
-float platform_voltage_read(void)
-{
-    adc_select_input(ADC_CHANNEL);
-    return adc_read() * ADC_VREF_V / ADC_LEVELS;
-}
-
-// температура кристалла по встроенному датчику, градусы Цельсия
-float platform_temp_read(void)
-{
-    // выбрать канал датчика
-    adc_select_input(ADC_TEMP_CHANNEL);
-
-    // снять отсчёт и перевести код в вольты
-    float volts = adc_read() * ADC_VREF_V / ADC_LEVELS;
-
-    // перевести вольты в градусы: при 27 °C датчик даёт 0,706 В,
-    // и падает на 1,721 мВ на градус (RP2040 Datasheet, 4.9.5)
-    return 27.0f - (volts - 0.706f) / 0.001721f;
-}
-
-==> platform/platform.h <==
-// platform/platform.h
-#pragma once
-#include <stdbool.h>
-#include <stdint.h>
-
-void platform_init(void);
-void platform_led_set(bool on);
-bool platform_button_read(void);
-
-// напряжение на входе АЦП, выводе GP26, в вольтах
-float platform_voltage_read(void);
-
-// температура кристалла по встроенному датчику, градусы Цельсия
-float platform_temp_read(void);
-
-// индикатор: светодиод мигает по будильнику, независимо от суперцикла;
-// false — период меньше 10 мс или больше 60 000 мс
-bool platform_blink_start(uint32_t period_ms);
-// гасит светодиод и возвращает число переключений с запуска
-uint32_t platform_blink_stop(void);
-void platform_charge_set(bool on);
-
-==> logic/api/api-callbacks.c <==
 // logic/api/api-callbacks.c
 #include <stdio.h>
 #include <stdlib.h>
@@ -383,7 +234,14 @@ static void cmd_led_period(const command_t *command)
 // напряжение на GP26 у platform, ответ voltage: <напряжение> V
 static void cmd_get_voltage(const command_t *command)
 {
-    (void)command;
+     (void)command;
+
+    if (platform_adc_busy())
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+
     printf("voltage: %.3f V\n", platform_voltage_read());
 }
 
@@ -391,6 +249,13 @@ static void cmd_get_voltage(const command_t *command)
 static void cmd_get_temp(const command_t *command)
 {
     (void)command;
+
+    if (platform_adc_busy())
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+
     printf("temp: %.1f C\n", platform_temp_read());
 }
 
@@ -407,6 +272,13 @@ static void cmd_tm_start(const command_t *command)
     if (command->argc == 1 && !parse_u32(command->argv[0], &period_ms))
     {
         printf("error: usage tm_start [<period_ms>]\n");
+        return;
+    }
+
+    // АЦП занят захватом — телеметрии лучше подождать
+    if (platform_adc_busy())
+    {
+        printf("error: adc busy\n");
         return;
     }
 
@@ -483,6 +355,78 @@ static void cmd_timer_blink_stop(const command_t *command)
 
     printf("timer_blink: stopped, %u toggles\n", (unsigned)platform_blink_stop());
 }
+static void cmd_cap_start(const command_t *command)
+{
+    uint32_t count;
+    uint32_t period_us;
+
+    // неверно заданы аргументы (не два или не числа) — отказ с подсказкой
+    if (command->argc != 2 ||
+        !parse_u32(command->argv[0], &count) ||
+        !parse_u32(command->argv[1], &period_us))
+    {
+        printf("error: usage cap_start <N> <period_us>\n");
+        return;
+    }
+
+    if (count == 0 || count > PLATFORM_CAPTURE_MAX || period_us < 10)
+    {
+        printf("error: N must be 1..2000, period_us at least 10\n");
+        return;
+    }
+
+    // телеметрия тоже читает АЦП — вторым пользователем быть нельзя
+    if (telemetry_task_get_state() != TELEMETRY_STATE_IDLE ||
+        !platform_capture_start(count, period_us))
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+
+    printf("capture: started, %u samples, period %u us\n",
+           (unsigned)count, (unsigned)period_us);
+}
+static void cmd_cap_dump(const command_t *command)
+{
+    (void)command;
+
+    if (!platform_capture_done())
+    {
+        printf("error: no capture\n");
+        return;
+    }
+
+    platform_capture_t capture;
+    platform_capture_get(&capture);
+
+    printf("capture: %u samples, period %u us, interval %u..%u us, handler %.1f %%\n",
+           (unsigned)capture.count,
+           (unsigned)capture.period_us,
+           (unsigned)capture.min_interval_us,
+           (unsigned)capture.max_interval_us,
+           (double)capture.handler_percent);
+
+    // коды строками по 16
+    for (uint32_t i = 0; i < capture.count; i++)
+    {
+        if (i % 16 == 0)
+        {
+            printf("cap: ");
+        }
+
+        printf("%u", (unsigned)capture.samples[i]);
+
+        if (i % 16 == 15 || i + 1 == capture.count)
+        {
+            printf("\r\n");
+        }
+        else
+        {
+            printf(" ");
+        }
+    }
+}
+
 // таблица команд прибора; help в таблице нет —
 // api_handle() печатает справку прямо из этой таблицы
 const api_command_t api_commands[] = {
@@ -505,124 +449,10 @@ const api_command_t api_commands[] = {
     {"charge_off", "выключить заряд RC-цепи", charge_off},
     { "timer_blink_start", "blink led by timer: timer_blink_start <period_ms>", cmd_timer_blink_start },
     { "timer_blink_stop", "stop timer blink, number of toggles", cmd_timer_blink_stop },
+    { "cap_start", "capture adc samples: cap_start <N> <period_us>", cmd_cap_start },
+    { "cap_dump", "print captured samples and intervals", cmd_cap_dump },
+
 };
 
 // Счётчик команд
 const uint32_t api_command_count = sizeof(api_commands) / sizeof(api_commands[0]);
-
-==> logic/telemetry-task/telemetry-task.h <==
-// logic/telemetry-task/telemetry-task.h
-// telemetry-task.h — задача телеметрии: с заданным периодом снимает напряжение
-// и температуру и отдаёт запись функции, переданной при запуске.
-// Как запись попадёт на компьютер, задача не знает.
-
-#pragma once
-
-#include <stdbool.h>
-#include <stdint.h>
-
-typedef enum {
-    TELEMETRY_STATE_IDLE,
-    TELEMETRY_STATE_RUN,
-} telemetry_state_t;
-
-// одна запись: время отсчёта по часам прибора и измеренные значения
-typedef struct {
-    uint64_t time_us;
-    float voltage_v;
-    float temp_c;
-} telemetry_record_t;
-
-// функция, которой задача отдаёт каждую запись
-typedef void (*telemetry_task_callback_t)(const telemetry_record_t *record);
-
-void telemetry_task_init(telemetry_task_callback_t on_record);
-
-// вызывается на каждой итерации суперцикла, не ждёт
-void telemetry_task_handle(void);
-
-// false — период не принят
-bool telemetry_task_start(uint32_t period_ms);
-void telemetry_task_stop(void);
-
-telemetry_state_t telemetry_task_get_state(void);
-uint32_t telemetry_task_get_period_ms(void);
-==> logic/telemetry-task/telemetry-task.c <==
-// logic/telemetry-task/telemetry-task.c
-#include "telemetry-task/telemetry-task.h"
-#include "platform/platform.h"
-#include "systime/systime.h"
-
-#include <stddef.h>
-
-// минимальный период телеметрии, мс
-#define TELEMETRY_MIN_PERIOD_MS 10
-
-static telemetry_task_callback_t telemetry_callback;
-static telemetry_state_t telemetry_state;
-static uint32_t telemetry_period_ms;
-static uint64_t telemetry_next_us;
-
-void telemetry_task_init(telemetry_task_callback_t on_record)
-{
-    telemetry_callback = on_record;
-    telemetry_state = TELEMETRY_STATE_IDLE;
-    telemetry_period_ms = 0;
-    telemetry_next_us = 0;
-}
-
-bool telemetry_task_start(uint32_t period_ms)
-{
-    if (period_ms < TELEMETRY_MIN_PERIOD_MS)
-    {
-        return false;
-    }
-
-    telemetry_period_ms = period_ms;
-    // первая запись — на ближайшей итерации: метка от текущего момента
-    telemetry_next_us = systime_us();
-    telemetry_state = TELEMETRY_STATE_RUN;
-    return true;
-}
-
-void telemetry_task_stop(void)
-{
-    telemetry_state = TELEMETRY_STATE_IDLE;
-}
-
-telemetry_state_t telemetry_task_get_state(void)
-{
-    return telemetry_state;
-}
-
-uint32_t telemetry_task_get_period_ms(void)
-{
-    return telemetry_period_ms;
-}
-
-void telemetry_task_handle(void)
-{
-    if (telemetry_state != TELEMETRY_STATE_RUN)
-    {
-        return;
-    }
-
-    if (!systime_period_elapsed(&telemetry_next_us, (uint64_t)telemetry_period_ms * 1000))
-    {
-        return;
-    }
-
-    if (telemetry_callback == NULL)
-    {
-        return;
-    }
-
-    telemetry_record_t record;
-    record.time_us = systime_us();
-    record.voltage_v = platform_voltage_read();
-    record.temp_c = platform_temp_read();
-
-    telemetry_callback(&record);
-}
-
-==> /c/Repositories/pico/es-student/321-audio-recorder <==

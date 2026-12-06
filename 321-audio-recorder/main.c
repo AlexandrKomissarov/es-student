@@ -10,6 +10,7 @@
 #include "logic/button-task/button-task.h"
 #include "logic/pi-task/pi-task.h"
 #include "logic/telemetry-task/telemetry-task.h"
+#include "logic/block-task/block-task.h"
 
 typedef enum
 {
@@ -19,6 +20,7 @@ typedef enum
     STOPWATCH_BUTTON,
     STOPWATCH_PI,
     STOPWATCH_TELEMETRY,
+    STOPWATCH_BLOCK,
 } stopwatch_t;
 
 int main(void)
@@ -34,6 +36,7 @@ int main(void)
     profiling_stopwatch_init(STOPWATCH_BUTTON, "button");
     profiling_stopwatch_init(STOPWATCH_PI, "pi");
     profiling_stopwatch_init(STOPWATCH_TELEMETRY, "telemetry");
+    profiling_stopwatch_init(STOPWATCH_BLOCK, "block");
 
     led_task_init();
     button_task_init(led_task_next_state);
@@ -60,6 +63,10 @@ int main(void)
         profiling_start(STOPWATCH_TELEMETRY);
         telemetry_task_handle();
         profiling_stop(STOPWATCH_TELEMETRY);
+
+        profiling_start(STOPWATCH_BLOCK);
+        block_task_handle();
+        profiling_stop(STOPWATCH_BLOCK);
 
         profiling_start(STOPWATCH_COMMAND);
         const command_t *command = stdio_text_protocol_handle();

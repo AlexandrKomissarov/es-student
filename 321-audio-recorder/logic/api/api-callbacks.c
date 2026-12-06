@@ -21,6 +21,7 @@
 #include "../pi-task/pi-task.h"
 #include "../api/api-commands.h"
 #include "../../stdio-text-protocol/include/stdio-text-protocol/stdio-text-protocol.h"
+#include "../block-task/block-task.h"
 
 // период телеметрии по умолчанию
 #define TELEMETRY_DEFAULT_PERIOD_MS 100
@@ -426,6 +427,63 @@ static void cmd_cap_dump(const command_t *command)
         }
     }
 }
+// наименьший, наибольший и средний код блока
+static void print_dma_cap(const uint16_t *samples, uint32_t count, uint32_t time_us)
+{
+    uint16_t min_code = UINT16_MAX;
+    uint16_t max_code = 0;
+    uint32_t sum = 0;
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        if (samples[i] < min_code)
+        {
+            min_code = samples[i];
+        }
+        if (samples[i] > max_code)
+        {
+            max_code = samples[i];
+        }
+        sum += samples[i];
+    }
+
+    float mean = (float)sum / (float)count;
+    uint64_t expected_us = (uint64_t)count * 1000000 / PLATFORM_SAMPLE_RATE_HZ;
+
+    printf("dma_cap: %u samples in %u us, expected %llu us, min %u max %u mean %.1f\n",
+           (unsigned)count,
+           (unsigned)time_us,
+           (unsigned long long)expected_us,
+           (unsigned)min_code,
+           (unsigned)max_code,
+           (double)mean);
+}
+
+static void cmd_dma_cap(const command_t *command)
+{
+    uint32_t count;
+
+    // аргумент не один или не число — отказ с подсказкой
+    if (command->argc != 1 || !parse_u32(command->argv[0], &count))
+    {
+        printf("error: usage dma_cap <N>\n");
+        return;
+    }
+
+    if (count == 0 || count > PLATFORM_BLOCK_MAX)
+    {
+        printf("error: N must be 1..8192\n");
+        return;
+    }
+
+    // идёт телеметрия или задача не приняла захват — АЦП занят
+    if (telemetry_task_get_state() != TELEMETRY_STATE_IDLE ||
+        !block_task_start(count, print_dma_cap))
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+}
 
 // таблица команд прибора; help в таблице нет —
 // api_handle() печатает справку прямо из этой таблицы
@@ -451,6 +509,7 @@ const api_command_t api_commands[] = {
     { "timer_blink_stop", "stop timer blink, number of toggles", cmd_timer_blink_stop },
     { "cap_start", "capture adc samples: cap_start <N> <period_us>", cmd_cap_start },
     { "cap_dump", "print captured samples and intervals", cmd_cap_dump },
+    { "dma_cap", "capture block by dma: dma_cap <N>", cmd_dma_cap },
 
 };
 
