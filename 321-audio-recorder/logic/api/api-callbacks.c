@@ -234,7 +234,14 @@ static void cmd_led_period(const command_t *command)
 // напряжение на GP26 у platform, ответ voltage: <напряжение> V
 static void cmd_get_voltage(const command_t *command)
 {
-    (void)command;
+     (void)command;
+
+    if (platform_adc_busy())
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+
     printf("voltage: %.3f V\n", platform_voltage_read());
 }
 
@@ -242,6 +249,13 @@ static void cmd_get_voltage(const command_t *command)
 static void cmd_get_temp(const command_t *command)
 {
     (void)command;
+
+    if (platform_adc_busy())
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+
     printf("temp: %.1f C\n", platform_temp_read());
 }
 
@@ -258,6 +272,13 @@ static void cmd_tm_start(const command_t *command)
     if (command->argc == 1 && !parse_u32(command->argv[0], &period_ms))
     {
         printf("error: usage tm_start [<period_ms>]\n");
+        return;
+    }
+
+    // АЦП занят захватом — телеметрии лучше подождать
+    if (platform_adc_busy())
+    {
+        printf("error: adc busy\n");
         return;
     }
 
@@ -334,6 +355,78 @@ static void cmd_timer_blink_stop(const command_t *command)
 
     printf("timer_blink: stopped, %u toggles\n", (unsigned)platform_blink_stop());
 }
+static void cmd_cap_start(const command_t *command)
+{
+    uint32_t count;
+    uint32_t period_us;
+
+    // неверно заданы аргументы (не два или не числа) — отказ с подсказкой
+    if (command->argc != 2 ||
+        !parse_u32(command->argv[0], &count) ||
+        !parse_u32(command->argv[1], &period_us))
+    {
+        printf("error: usage cap_start <N> <period_us>\n");
+        return;
+    }
+
+    if (count == 0 || count > PLATFORM_CAPTURE_MAX || period_us < 10)
+    {
+        printf("error: N must be 1..2000, period_us at least 10\n");
+        return;
+    }
+
+    // телеметрия тоже читает АЦП — вторым пользователем быть нельзя
+    if (telemetry_task_get_state() != TELEMETRY_STATE_IDLE ||
+        !platform_capture_start(count, period_us))
+    {
+        printf("error: adc busy\n");
+        return;
+    }
+
+    printf("capture: started, %u samples, period %u us\n",
+           (unsigned)count, (unsigned)period_us);
+}
+static void cmd_cap_dump(const command_t *command)
+{
+    (void)command;
+
+    if (!platform_capture_done())
+    {
+        printf("error: no capture\n");
+        return;
+    }
+
+    platform_capture_t capture;
+    platform_capture_get(&capture);
+
+    printf("capture: %u samples, period %u us, interval %u..%u us, handler %.1f %%\n",
+           (unsigned)capture.count,
+           (unsigned)capture.period_us,
+           (unsigned)capture.min_interval_us,
+           (unsigned)capture.max_interval_us,
+           (double)capture.handler_percent);
+
+    // коды строками по 16
+    for (uint32_t i = 0; i < capture.count; i++)
+    {
+        if (i % 16 == 0)
+        {
+            printf("cap: ");
+        }
+
+        printf("%u", (unsigned)capture.samples[i]);
+
+        if (i % 16 == 15 || i + 1 == capture.count)
+        {
+            printf("\r\n");
+        }
+        else
+        {
+            printf(" ");
+        }
+    }
+}
+
 // таблица команд прибора; help в таблице нет —
 // api_handle() печатает справку прямо из этой таблицы
 const api_command_t api_commands[] = {
@@ -356,6 +449,9 @@ const api_command_t api_commands[] = {
     {"charge_off", "выключить заряд RC-цепи", charge_off},
     { "timer_blink_start", "blink led by timer: timer_blink_start <period_ms>", cmd_timer_blink_start },
     { "timer_blink_stop", "stop timer blink, number of toggles", cmd_timer_blink_stop },
+    { "cap_start", "capture adc samples: cap_start <N> <period_us>", cmd_cap_start },
+    { "cap_dump", "print captured samples and intervals", cmd_cap_dump },
+
 };
 
 // Счётчик команд
