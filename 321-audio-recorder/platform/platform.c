@@ -151,14 +151,13 @@ uint32_t platform_blink_stop(void)
 }
 
 // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA
-// на каждый отсчёт
-static void adc_free_running(void)
+// на каждый отсчёт; bits8 — АЦП сам отбрасывает 4 младших разряда
+static void adc_free_running(bool bits8)
 {
     adc_select_input(ADC_CHANNEL);
-    adc_fifo_setup(true, true, 1, false, false);
+    adc_fifo_setup(true, true, 1, false, bits8);
     adc_set_clkdiv(ADC_CLOCK_HZ / PLATFORM_SAMPLE_RATE_HZ - 1);
 }
-
 // АЦП обратно в режим отсчётов по команде
 static void adc_one_shot(void)
 {
@@ -202,13 +201,14 @@ static void on_stream_buffer(void)
 
 bool platform_stream_start(uint8_t bits)
 {
-    if (adc_user != ADC_FREE || bits != 16)
+    if (adc_user != ADC_FREE || (bits != 8 && bits != 16))
     {
         return false;
     }
 
-    stream_samples = PLATFORM_STREAM_BYTES / 2;
-    adc_free_running();
+    // при 8 битах в буфер 1024 байта помещается 1024 отсчёта, при 16 — вдвое меньше
+    stream_samples = bits == 8 ? PLATFORM_STREAM_BYTES : PLATFORM_STREAM_BYTES / 2;
+    adc_free_running(bits == 8);
 
     // канал i пишет в буфер i и по окончании запускает другой канал
     for (int i = 0; i < 2; i++)
@@ -217,7 +217,7 @@ bool platform_stream_start(uint8_t bits)
         int next_channel = stream_channels[(i + 1) % 2];
 
         dma_channel_config cfg = dma_channel_get_default_config(stream_channels[i]);
-        channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16);
+        channel_config_set_transfer_data_size(&cfg, bits == 8 ? DMA_SIZE_8 : DMA_SIZE_16);
         channel_config_set_read_increment(&cfg, false);
         channel_config_set_write_increment(&cfg, true);
         channel_config_set_dreq(&cfg, DREQ_ADC);
@@ -446,7 +446,7 @@ bool platform_block_start(uint32_t count)
         return false;
     }
 
-    adc_free_running();
+    adc_free_running(false);
 
     // 16-битные передачи из одного адреса в растущий, по запросу АЦП
     dma_channel_config cfg = dma_channel_get_default_config(block_channel);
@@ -514,7 +514,6 @@ bool platform_watchdog_caused_reset(uint32_t *restarts)
     *restarts = watchdog_restarts;
     return watchdog_reset;
 }
-
 
 const uint16_t *platform_block_samples(void)
 {
