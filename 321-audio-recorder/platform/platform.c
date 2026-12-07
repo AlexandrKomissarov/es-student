@@ -7,6 +7,7 @@
 #include "hardware/irq.h"
 #include "hardware/pwm.h"
 #include "hardware/clocks.h"
+#include "hardware/watchdog.h"
 
 
 #define LED_PIN 25          // встроенный светодиод
@@ -35,6 +36,12 @@ typedef enum {
     ADC_BLOCK,
     ADC_STREAM,
 } adc_user_t;
+
+// наибольший таймаут сторожевого таймера RP2040 (RP2040-E1)
+#define WATCHDOG_MAX_MS 8388
+
+static bool watchdog_reset;
+static uint32_t watchdog_restarts;
 
 static volatile adc_user_t adc_user;
 
@@ -289,6 +296,19 @@ void platform_write(const void *data, uint32_t bytes)
 
 void platform_init(void)
 {
+    // причина прошлого сброса; счётчик сбросов подряд хранит scratch-регистр 0,
+    // его не стирает сброс по сторожевому таймеру
+    watchdog_reset = watchdog_enable_caused_reboot();
+    if (watchdog_reset)
+    {
+        watchdog_hw->scratch[0]++;
+    }
+    else
+    {
+        watchdog_hw->scratch[0] = 0;
+    }
+    watchdog_restarts = watchdog_hw->scratch[0];
+
     // 1. Сначала — инициализация стандартного ввода/вывода (USB/UART)
     stdio_init_all();
 
@@ -465,6 +485,30 @@ bool platform_tone_set(uint32_t freq_hz)
     pwm_set_gpio_level(TONE_PIN, period_us / 2);
     return true;
 }
+
+bool platform_watchdog_enable(uint32_t timeout_ms)
+{
+    if (timeout_ms == 0 || timeout_ms > WATCHDOG_MAX_MS)
+    {
+        return false;
+    }
+
+    // true — не считать, пока ядро остановлено отладчиком
+    watchdog_enable(timeout_ms, true);
+    return true;
+}
+
+void platform_watchdog_feed(void)
+{
+    watchdog_update();
+}
+
+bool platform_watchdog_caused_reset(uint32_t *restarts)
+{
+    *restarts = watchdog_restarts;
+    return watchdog_reset;
+}
+
 
 const uint16_t *platform_block_samples(void)
 {

@@ -580,6 +580,51 @@ static void cmd_generate_tone(const command_t *command)
     }
 }
 
+// включает сторожевой таймер у platform
+static void cmd_wdt_enable(const command_t *command)
+{
+    uint32_t timeout_ms;
+
+    // не один аргумент или не число — отказ с подсказкой
+    if (command->argc != 1 || !parse_u32(command->argv[0], &timeout_ms))
+    {
+        printf("error: usage wdt_enable <timeout_ms>\n");
+        return;
+    }
+
+    if (!platform_watchdog_enable(timeout_ms))
+    {
+        printf("error: timeout_ms must be 1..8388\n");
+        return;
+    }
+
+    printf("wdt: enabled, timeout %u ms\n", (unsigned)timeout_ms);
+}
+
+// вешает суперцикл навсегда: то зависание, от которого защищает сторожевой таймер
+static void cmd_hang(const command_t *command)
+{
+    printf("hang: superloop stopped\n");
+
+    // суперцикл больше не идёт, прерывания приходят как прежде
+    while (1)
+    {
+    }
+}
+
+// причина прошлого сброса у platform
+static void cmd_reset_reason(const command_t *command)
+{
+    (void)command;
+
+    uint32_t restarts;
+    bool by_watchdog = platform_watchdog_caused_reset(&restarts);
+
+    printf("reset: %s, restarts %u\n",
+           by_watchdog ? "watchdog" : "other",
+           (unsigned)restarts);
+}
+
 // таблица команд прибора; help в таблице нет —
 // api_handle() печатает справку прямо из этой таблицы
 const api_command_t api_commands[] = {
@@ -608,6 +653,9 @@ const api_command_t api_commands[] = {
     { "stream_start", "start audio stream: stream_start [8|16]", cmd_stream_start },
     { "stream_stop", "stop audio stream, totals", cmd_stream_stop },
     { "generate_tone", "play tone on GP20: generate_tone <Hz>", cmd_generate_tone },
+    { "wdt_enable", "start watchdog: wdt_enable <timeout_ms>", cmd_wdt_enable },
+    { "hang", "stop the superloop for testing", cmd_hang },
+    { "reset_reason", "cause of the last reset", cmd_reset_reason },
 
 };
 
