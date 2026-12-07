@@ -31,6 +31,7 @@ target_link_libraries(platform PRIVATE
     pico_stdlib
     hardware_adc
     hardware_dma
+    hardware_pwm
 )
 # 2. Библиотека logic (БЕЗ platform.c!)
 add_library(logic STATIC

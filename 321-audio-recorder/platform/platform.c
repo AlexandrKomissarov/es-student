@@ -5,6 +5,8 @@
 #include "hardware/adc.h"
 #include "hardware/dma.h"
 #include "hardware/irq.h"
+#include "hardware/pwm.h"
+#include "hardware/clocks.h"
 
 
 #define LED_PIN 25          // встроенный светодиод
@@ -19,7 +21,11 @@
 // опорное напряжение АЦП на плате Pico и число уровней 12-разрядного кода
 #define ADC_VREF_V 3.3f
 #define ADC_LEVELS 4096
+// вывод тона, его меандр делает модуль ШИМ
+#define TONE_PIN 20
 
+// счёт ШИМ тона: делитель приводит clk_sys к 1 МГц, счётчик считает микросекунды
+#define TONE_COUNT_HZ 1000000
 // частота clk_adc, от неё делитель отсчитывает шаг
 #define ADC_CLOCK_HZ 48000000.0f
 // кто сейчас работает с АЦП; меняют и функции, и обработчики прерываний
@@ -314,6 +320,12 @@ void platform_init(void)
     stream_channels[1] = dma_claim_unused_channel(true);
     irq_set_exclusive_handler(DMA_IRQ_0, on_stream_buffer);
     irq_set_enabled(DMA_IRQ_0, true);
+    // тон: GP20 отдан модулю ШИМ, счёт в микросекундах, порог 0 — на выводе ноль
+    gpio_set_function(TONE_PIN, GPIO_FUNC_PWM);
+    uint32_t tone_slice = pwm_gpio_to_slice_num(TONE_PIN);
+    pwm_set_clkdiv(tone_slice, (float)clock_get_hz(clk_sys) / TONE_COUNT_HZ);
+    pwm_set_gpio_level(TONE_PIN, 0);
+    pwm_set_enabled(tone_slice, true);
 
 }
 
@@ -430,6 +442,28 @@ bool platform_block_start(uint32_t count)
 bool platform_block_done(void)
 {
     return block_ready;
+}
+bool platform_tone_set(uint32_t freq_hz)
+{
+    if (freq_hz != 0 && (freq_hz < 20 || freq_hz > 20000))
+    {
+        return false;
+    }
+
+    uint32_t slice = pwm_gpio_to_slice_num(TONE_PIN);
+
+    if (freq_hz == 0)
+    {
+        // порог 0 — на выводе ноль, блок ШИМ выключать не нужно
+        pwm_set_gpio_level(TONE_PIN, 0);
+        return true;
+    }
+
+    // период в микросекундах; wrap — период минус 1, порог — половина периода
+    uint32_t period_us = TONE_COUNT_HZ / freq_hz;
+    pwm_set_wrap(slice, period_us - 1);
+    pwm_set_gpio_level(TONE_PIN, period_us / 2);
+    return true;
 }
 
 const uint16_t *platform_block_samples(void)

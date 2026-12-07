@@ -70,3 +70,6 @@ bool platform_blink_start(uint32_t period_ms);
 // гасит светодиод и возвращает число переключений с запуска
 uint32_t platform_blink_stop(void);
 void platform_charge_set(bool on);
+// тон на GP20: меандр частоты freq_hz от модуля ШИМ, ядро в нём не участвует;
+// 0 — тон выключен, на выводе снова ноль; false — частота вне 20..20000 Гц
+bool platform_tone_set(uint32_t freq_hz);
