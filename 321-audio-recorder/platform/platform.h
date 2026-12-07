@@ -64,6 +64,9 @@ float platform_voltage_read(void);
 // температура кристалла по встроенному датчику, градусы Цельсия
 float platform_temp_read(void);
 
+// код АЦП в вольты; код может быть дробным, например средним
+float platform_adc_volts(float code);
+
 // индикатор: светодиод мигает по будильнику, независимо от суперцикла;
 // false — период меньше 10 мс или больше 60 000 мс
 bool platform_blink_start(uint32_t period_ms);
