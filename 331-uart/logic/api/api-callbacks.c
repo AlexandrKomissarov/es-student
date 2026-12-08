@@ -23,6 +23,11 @@
 #include "../api/api-commands.h"
 #include "../../stdio-text-protocol/include/stdio-text-protocol/stdio-text-protocol.h"
 #include "../edge-task/edge-task.h"
+#include "../uart-task/uart-task.h"
+
+// предел длины строки для эха: очередь приёма держит 32 символа,
+// а задача читает её только после конца передачи
+#define ECHO_MAX 32
 
 static bool parse_u32(const char *text, uint32_t *number)
 {
@@ -279,6 +284,88 @@ static void cmd_edge(const command_t *command)
     }
 }
 
+// байты подряд, непечатные — точкой
+static void print_bytes(const uint8_t *data, size_t size)
+{
+    for (size_t i = 0; i < size; i++)
+    {
+        printf("%c", isprint(data[i]) ? data[i] : '.');
+    }
+}
+
+// err: none или err: и через пробел FE, PE, BE, OE по битам признаков
+static void print_errors(uint32_t errors)
+{
+    if (errors == 0)
+    {
+        printf("err: none");
+        return;
+    }
+
+    printf("err:");
+    if (errors & PLATFORM_UART_FE)
+    {
+        printf(" FE");
+    }
+    if (errors & PLATFORM_UART_PE)
+    {
+        printf(" PE");
+    }
+    if (errors & PLATFORM_UART_BE)
+    {
+        printf(" BE");
+    }
+    if (errors & PLATFORM_UART_OE)
+    {
+        printf(" OE");
+    }
+}
+
+static void print_echo(const uint8_t *data, size_t size, uint32_t errors)
+{
+    printf("rx: ");
+    print_bytes(data, size);
+    printf(" ");
+    print_errors(errors);
+    printf("\n");
+}
+
+static void cmd_loop(const command_t *command)
+{
+    if (command->argc != 1 ||
+        (strcmp(command->argv[0], "internal") != 0 &&
+         strcmp(command->argv[0], "pins") != 0))
+    {
+        printf("error: usage loop internal|pins\n");
+        return;
+    }
+
+    platform_uart_loop_set(strcmp(command->argv[0], "internal") == 0);
+    printf("loop: %s\n", command->argv[0]);
+}
+
+static void cmd_echo(const command_t *command)
+{
+    if (command->argc != 1)
+    {
+        printf("error: usage echo <text>\n");
+        return;
+    }
+
+    if (strlen(command->argv[0]) > ECHO_MAX)
+    {
+        printf("error: text longer than 32\n");
+        return;
+    }
+
+    if (!uart_task_start(PLATFORM_UART0, PLATFORM_UART0,
+                         (const uint8_t *)command->argv[0],
+                         strlen(command->argv[0]), print_echo))
+    {
+        printf("error: uart is busy\n");
+        return;
+    }
+}
 
 static void cmd_button(const command_t *command)
 {
@@ -303,6 +390,9 @@ const api_command_t api_commands[] = {
     { "profiling", "stopwatch results", cmd_profiling },
     { "profiling_reset", "reset stopwatch results", cmd_profiling_reset },
     { "edge", "rise and fall of the RC line: edge pp|od", cmd_edge },
+    { "loop", "UART0 loopback: loop internal|pins", cmd_loop },
+    { "echo", "text through UART0 and back: echo <text>", cmd_echo },
+
 };
 
 // Счётчик команд
