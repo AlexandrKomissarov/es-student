@@ -39,6 +39,9 @@ size_t platform_uart_read(platform_uart_t uart, uint8_t *data, size_t size);
 // признаки ошибок приёма с прошлой очистки
 uint32_t platform_uart_errors(platform_uart_t uart);
 
+// прерывание приёма UART0: принятые байты забирает обработчик
+void platform_uart_rx_irq_set(bool on);
+
 // чётность приёма и передачи
 typedef enum {
     PLATFORM_PARITY_NONE,

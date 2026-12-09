@@ -28,6 +28,8 @@
 // предел длины строки для эха: очередь приёма держит 32 символа,
 // а задача читает её только после конца передачи
 #define ECHO_MAX 32
+// блок команды block — 64 байта, вдвое длиннее очереди приёма
+#define BLOCK_SIZE 64
 
 static bool parse_u32(const char *text, uint32_t *number)
 {
@@ -482,6 +484,66 @@ static void cmd_text(const command_t *command)
     }
 }
 
+// блок команды block — 64 байта, вдвое длиннее очереди приёма
+#define BLOCK_SIZE 64
+
+// режим последнего запуска block: irq или poll, для строки результата
+static bool block_irq_mode;
+
+static void print_block(const uint8_t *data, size_t size, uint32_t errors)
+{
+    // прерывание больше не нужно: обмен закончен
+    platform_uart_rx_irq_set(false);
+
+    // блок: каждый байт равен своему номеру, от 0 до 63
+    uint8_t pattern[BLOCK_SIZE];
+    for (size_t i = 0; i < BLOCK_SIZE; i++)
+    {
+        pattern[i] = (uint8_t)i;
+    }
+
+    // принятые байты есть и совпадают с началом блока
+    bool match = size > 0 && memcmp(data, pattern, size) == 0;
+
+    printf("block %s: %u/64 %s, ",
+           block_irq_mode ? "irq" : "poll",
+           (unsigned)size,
+           match ? "match" : "mismatch");
+    print_errors(errors);
+    printf("\n");
+}
+
+static void cmd_block(const command_t *command)
+{
+    if (command->argc != 1 ||
+        (strcmp(command->argv[0], "irq") != 0 &&
+         strcmp(command->argv[0], "poll") != 0))
+    {
+        printf("error: usage block irq|poll\n");
+        return;
+    }
+
+    // блок: каждый байт равен своему номеру
+    uint8_t block[BLOCK_SIZE];
+    for (size_t i = 0; i < BLOCK_SIZE; i++)
+    {
+        block[i] = (uint8_t)i;
+    }
+
+    bool irq = strcmp(command->argv[0], "irq") == 0;
+    block_irq_mode = irq;
+    platform_uart_rx_irq_set(irq);
+
+    if (!uart_task_start(PLATFORM_UART1, PLATFORM_UART0,
+                         block, BLOCK_SIZE, print_block))
+    {
+        // обмен не принят — прерывание вернуть в выключенное состояние
+        platform_uart_rx_irq_set(false);
+        printf("error: uart is busy\n");
+        return;
+    }
+}
+
 // переводит слово в значение чётности, false — слово не из none|even|odd
 static bool parity_of(const char *word, platform_parity_t *parity)
 {
@@ -556,7 +618,7 @@ const api_command_t api_commands[] = {
     { "baud_shift", "shift UART1 baud rate: baud_shift <percent>", cmd_baud_shift },
     { "text", "32 characters from UART1 to UART0", cmd_text },
     { "parity", "parity of UART0 and UART1: parity <rx> <tx>", cmd_parity },
-
+    { "block", "64 bytes from UART1 to UART0: block irq|poll", cmd_block },
 
 };
 
