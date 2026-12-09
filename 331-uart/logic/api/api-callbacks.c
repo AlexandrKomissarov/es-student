@@ -24,12 +24,15 @@
 #include "../../stdio-text-protocol/include/stdio-text-protocol/stdio-text-protocol.h"
 #include "../edge-task/edge-task.h"
 #include "../uart-task/uart-task.h"
+#include "../block-task/block-task.h"
+
 
 // предел длины строки для эха: очередь приёма держит 32 символа,
 // а задача читает её только после конца передачи
 #define ECHO_MAX 32
 // блок команды block — 64 байта, вдвое длиннее очереди приёма
 #define BLOCK_SIZE 64
+
 
 static bool parse_u32(const char *text, uint32_t *number)
 {
@@ -544,6 +547,91 @@ static void cmd_block(const command_t *command)
     }
 }
 
+// осциллограмма команды scope: блок АЦП на 8,2 мс и текст, который
+// помещается в него на самой медленной скорости
+#define SCOPE_SAMPLES PLATFORM_BLOCK_MAX
+#define SCOPE_BAUD_MIN 9600
+#define SCOPE_BAUD_DEFAULT 115200
+#define SCOPE_TEXT_MAX 4
+
+// принятое UART1: печать откладывается до готовности блока
+static uint8_t scope_rx[SCOPE_TEXT_MAX];
+static size_t scope_rx_size;
+static uint32_t scope_rx_errors;
+
+// скорость последнего запуска scope, для строки результата
+static uint32_t scope_baud;
+
+// запоминает принятое UART1 и его признаки ошибок
+static void print_scope_rx(const uint8_t *data, size_t size, uint32_t errors)
+{
+    scope_rx_size = size > sizeof(scope_rx) ? sizeof(scope_rx) : size;
+    memcpy(scope_rx, data, scope_rx_size);
+    scope_rx_errors = errors;
+}
+
+static void print_scope(const uint16_t *samples, uint32_t count, uint32_t time_us)
+{
+    (void)time_us;
+
+    // передача окончена, линия молчит — вернуть обоим модулям прежнюю скорость
+    platform_uart_baud_set(PLATFORM_UART0, SCOPE_BAUD_DEFAULT);
+    platform_uart_baud_set(PLATFORM_UART1, SCOPE_BAUD_DEFAULT);
+
+    printf("scope: %u samples, %u Hz, %u baud, uart1 ",
+           (unsigned)count, PLATFORM_SAMPLE_RATE_HZ, (unsigned)scope_baud);
+    print_bytes(scope_rx, scope_rx_size);
+    printf(" ");
+    print_errors(scope_rx_errors);
+    printf("\n");
+
+    // отсчёты по 16 в строке через пробел
+    for (uint32_t i = 0; i < count; i++)
+    {
+        printf("%u%s", (unsigned)samples[i],
+               (i + 1) % 16 == 0 || i + 1 == count ? "\n" : " ");
+    }
+
+    printf("scope: end\n");
+}
+
+static void cmd_scope(const command_t *command)
+{
+    uint32_t baud;
+
+    if (command->argc != 2 || !parse_u32(command->argv[0], &baud) ||
+        strlen(command->argv[1]) > SCOPE_TEXT_MAX ||
+        baud < SCOPE_BAUD_MIN || baud > SCOPE_BAUD_DEFAULT)
+    {
+        printf("error: usage scope <baud> <text>\n");
+        return;
+    }
+
+    // скорость обоим модулям: UART0 передаёт, UART1 принимает
+    platform_uart_baud_set(PLATFORM_UART0, baud);
+    platform_uart_baud_set(PLATFORM_UART1, baud);
+    scope_baud = baud;
+
+    // сначала захват: на графике будет уровень покоя до старт-бита
+    if (!block_task_start(SCOPE_SAMPLES, print_scope))
+    {
+        platform_uart_baud_set(PLATFORM_UART0, SCOPE_BAUD_DEFAULT);
+        platform_uart_baud_set(PLATFORM_UART1, SCOPE_BAUD_DEFAULT);
+        printf("error: adc busy\n");
+        return;
+    }
+
+    // передача начнётся на следующей итерации суперцикла и закончится
+    // раньше захвата: четыре символа на 9600 — это 4,2 мс из 8,2 мс блока
+    if (!uart_task_start(PLATFORM_UART0, PLATFORM_UART1,
+                         (const uint8_t *)command->argv[1],
+                         strlen(command->argv[1]), print_scope_rx))
+    {
+        printf("error: uart is busy\n");
+        return;
+    }
+}
+
 // переводит слово в значение чётности, false — слово не из none|even|odd
 static bool parity_of(const char *word, platform_parity_t *parity)
 {
@@ -619,6 +707,7 @@ const api_command_t api_commands[] = {
     { "text", "32 characters from UART1 to UART0", cmd_text },
     { "parity", "parity of UART0 and UART1: parity <rx> <tx>", cmd_parity },
     { "block", "64 bytes from UART1 to UART0: block irq|poll", cmd_block },
+    { "scope", "UART0 line on ADC: scope <baud> <text>", cmd_scope },
 
 };
 

@@ -54,6 +54,21 @@ uint32_t platform_uart_baud_set(platform_uart_t uart, uint32_t baud);
 
 void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity);
 
+// частота отсчётов АЦП в блоке: предел модуля, 96 тактов clk_adc на отсчёт
+#define PLATFORM_SAMPLE_RATE_HZ 500000
+
+// 8,2 мс линии: символ на 9600 бит/с длится 1 мс
+#define PLATFORM_BLOCK_MAX 4096
+
+// блок count отсчётов GP26 через DMA, о конце сообщает прерывание DMA;
+// false — АЦП занят или count больше PLATFORM_BLOCK_MAX
+bool platform_block_start(uint32_t count);
+bool platform_block_done(void);
+const uint16_t *platform_block_samples(void);
+
+// время захвата блока, от запуска АЦП до последнего отсчёта
+uint32_t platform_block_time_us(void);
+
 // напряжение узла RC-цепи на входе АЦП, в вольтах
 float platform_voltage_read(void);
 
