@@ -1,4 +1,4 @@
-// stdio-text-protocol.h
+// libs/stdio-text-protocol/include/stdio-text-protocol/stdio-text-protocol.h
 #pragma once
 
 #include <stdbool.h>
