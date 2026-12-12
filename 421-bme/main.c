@@ -1,8 +1,8 @@
 // 421-bme/main.c
-// 421-bme/main.c
 #include "api/api.h"
 #include "platform/platform.h"
 #include "stdio-text-protocol/stdio-text-protocol.h"
+#include "logic/logic.h"
 
 int main(void)
 {
@@ -15,5 +15,7 @@ int main(void)
         {
             api_handle(command);
         }
+        logic_handle();
     }
 }
+
