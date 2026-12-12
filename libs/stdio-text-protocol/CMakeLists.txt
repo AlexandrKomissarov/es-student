@@ -1,4 +1,4 @@
-﻿# libs/stdio-text-protocol/CMakeLists.txt
+# libs/stdio-text-protocol/CMakeLists.txt
 add_library(stdio_text_protocol STATIC
     src/stdio-text-protocol.c
 )
