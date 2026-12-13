@@ -1,0 +1,67 @@
+задание: 4.3.3
+проект: 431-display
+устройство: 2e8a:000a
+серийный номер: 5054316518FE619C
+порт: COM6
+начало: 2026-12-13T12:08:40
+   0.000 --> disp_test_bus
+   0.004 <-- disp_test_bus
+   0.008 <-- OK MADCTL 0x48 0xA8 RESTORED
+   0.008 --> disp_size
+   0.012 <-- disp_size
+   0.013 <-- OK 240 320
+   0.014 --> disp_screen 0xFFEEDD
+   0.018 <-- disp_screen 0xFFEEDD
+   0.181 <-- OK
+   0.182 --> disp_px 0 0 0xFF0000
+   0.187 <-- disp_px 0 0 0xFF0000
+   0.187 <-- OK
+   0.187 --> disp_px 239 319 0xFF0000
+   0.192 <-- disp_px 239 319 0xFF0000
+   0.193 <-- OK
+   0.193 --> disp_line 0 0 5 4 0xFF0000
+   0.198 <-- disp_line 0 0 5 4 0xFF0000
+   0.199 <-- OK
+   0.199 --> disp_rect 0 0 240 320 0x0000FF
+   0.205 <-- disp_rect 0 0 240 320 0x0000FF
+   0.205 <-- OK
+   0.206 --> disp_rect 239 318 1 2 0x0000FF
+   0.211 <-- disp_rect 239 318 1 2 0x0000FF
+   0.211 <-- OK
+   0.211 --> disp_frect 6 3 4 2 0x00ff00
+   0.217 <-- disp_frect 6 3 4 2 0x00ff00
+   0.217 <-- OK
+   0.217 --> disp_px 240 0 0x000000
+   0.222 <-- disp_px 240 0 0x000000
+   0.223 <-- ERR_DISPLAY
+   0.224 --> disp_px 0 320 0x000000
+   0.228 <-- disp_px 0 320 0x000000
+   0.229 <-- ERR_DISPLAY
+   0.229 --> disp_line 0 0 240 4 0xFF0000
+   0.235 <-- disp_line 0 0 240 4 0xFF0000
+   0.236 <-- ERR_DISPLAY
+   0.236 --> disp_rect 239 319 2 1 0x000000
+   0.242 <-- disp_rect 239 319 2 1 0x000000
+   0.243 <-- ERR_DISPLAY
+   0.243 --> disp_frect 0 0 0 2 0x000000
+   0.248 <-- disp_frect 0 0 0 2 0x000000
+   0.250 <-- ERR_DISPLAY
+   0.250 --> disp_frect 65535 0 2 1 0x000000
+   0.255 <-- disp_frect 65535 0 2 1 0x000000
+   0.256 <-- ERR_DISPLAY
+   0.256 --> disp_px -1 0 0x000000
+   0.261 <-- disp_px -1 0 0x000000
+   0.262 <-- ERR_ARGS
+   0.262 --> disp_px 65536 0 0x000000
+   0.267 <-- disp_px 65536 0 0x000000
+   0.268 <-- ERR_ARGS
+   0.268 --> disp_px 0 0 FFEEDD
+   0.273 <-- disp_px 0 0 FFEEDD
+   0.273 <-- ERR_ARGS
+   0.274 --> disp_px 0 0 0xFFEEDD1
+   0.278 <-- disp_px 0 0 0xFFEEDD1
+   0.279 <-- ERR_ARGS
+   0.279 --> disp_rect 0 0 2 2
+   0.284 <-- disp_rect 0 0 2 2
+   0.284 <-- ERR_ARGS
+Проверка 4.3.3 прошла
