@@ -1,17 +1,20 @@
+// 431-display/ui/ui.c
 #include "ui/ui.h"
-
-#include <stddef.h>
+#include "display/display-geometry.h"
 
 bool ui_bands(const display_mif_t *display)
 {
-    if (display == NULL)
+    const uint16_t width = display->width;
+    const uint16_t height = display->height;
+    const uint16_t band = (uint16_t)(width / 3);
+
+    if (!display_frect(display, 0, 0, band, height, 0xFF0000))
         return false;
-
-    uint16_t band = display->width / 3;
-
-    display->fill(display->context, 0, 0, band, display->height, 0xFF0000);
-    display->fill(display->context, band, 0, band, display->height, 0x00FF00);
-    display->fill(display->context, 2 * band, 0, display->width - 2 * band, display->height, 0x0000FF);
+    if (!display_frect(display, band, 0, band, height, 0x00FF00))
+        return false;
+    if (!display_frect(display, (uint16_t)(band * 2), 0,
+                       (uint16_t)(width - band * 2), height, 0x0000FF))
+        return false;
 
     return true;
 }
