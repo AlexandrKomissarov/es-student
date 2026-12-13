@@ -8,7 +8,8 @@ void api_handle(const command_t *command)
 {
     // 1. Сначала проверяем, была ли команда обрезана (truncated)
     if (command->truncated) {
-        printf("error: command too long\r\n");
+        printf("error: command longer than %d characters or %d arguments\n",
+               STDIO_TEXT_PROTOCOL_QUOTED_LINE_SIZE - 1, STDIO_TEXT_PROTOCOL_QUOTED_MAX_ARGS);
         return;
     }   
      
