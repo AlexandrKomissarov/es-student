@@ -23,7 +23,7 @@ target_link_libraries(platform PUBLIC pif pico_stdlib PRIVATE hardware_spi hardw
 
 add_library(middleware STATIC middleware/middleware.c)
 target_include_directories(middleware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(middleware PUBLIC ili9341 bme280)
+target_link_libraries(middleware PUBLIC ili9341 bme280_driver)
 
 add_library(clock STATIC clock/clock.c)
 target_include_directories(clock PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -31,7 +31,7 @@ target_link_libraries(clock PUBLIC pif)
 
 add_library(weather STATIC weather/weather.c)
 target_include_directories(weather PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(weather PUBLIC bme280)
+target_link_libraries(weather PUBLIC bme280_driver)
 
 add_executable(${PROJECT_NAME}
     main.c
